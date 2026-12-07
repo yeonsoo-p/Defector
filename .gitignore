@@ -1,0 +1,11 @@
+/dist/
+/web/dist/
+/web/node_modules/
+/.env
+/.env.*
+!/.env.example
+*.exe
+*.out
+*.test
+.DS_Store
+Thumbs.db

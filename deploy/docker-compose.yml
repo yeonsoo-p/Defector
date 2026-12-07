@@ -1,0 +1,90 @@
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: defector
+      POSTGRES_USER: defector
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - pg_data:/var/lib/postgresql
+    networks:
+      - backend_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U defector -d defector"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  defector:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+    environment:
+      HTTP_INTERNAL_ADDR: "0.0.0.0:8080"
+      HTTP_WEBHOOK_ADDR: "0.0.0.0:8081"
+      HTTP_METRICS_ADDR: "0.0.0.0:9090"
+      INTERNAL_BASE_URL: ${INTERNAL_BASE_URL:?set INTERNAL_BASE_URL}
+      WEBHOOK_BASE_URL: ${WEBHOOK_BASE_URL:?set WEBHOOK_BASE_URL}
+      DATABASE_URL: postgres://defector:${POSTGRES_PASSWORD}@postgres:5432/defector?sslmode=disable
+      MAX_ATTACHMENT_BYTES: ${MAX_ATTACHMENT_BYTES:-26214400}
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - attachment_data:/var/lib/defector/attachments
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - backend_net
+      - proxy_net
+
+  caddy:
+    image: caddy:2.9-alpine
+    profiles: ["caddy"]
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:8443:8443"
+      - "${LAN_BIND_IP:-127.0.0.1}:443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - defector
+    networks:
+      - proxy_net
+
+  nginx:
+    image: nginx:1.27-alpine
+    profiles: ["nginx"]
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:8443:8443"
+      - "${LAN_BIND_IP:-127.0.0.1}:443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./certs:/etc/nginx/certs:ro
+    depends_on:
+      - defector
+    networks:
+      - proxy_net
+
+networks:
+  backend_net:
+    internal: true
+  proxy_net:
+
+volumes:
+  pg_data:
+  attachment_data:
+  caddy_data:
+  caddy_config:

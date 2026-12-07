@@ -1,0 +1,27 @@
+version: "2"
+
+linters:
+  enable:
+    - depguard
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+  settings:
+    depguard:
+      rules:
+        pkg-purity:
+          files:
+            - "**/pkg/**/*.go"
+          deny:
+            - pkg: "defector/internal"
+              desc: "pkg/ must never import internal/"
+        sqlc-issues-owner:
+          files:
+            - "**/internal/modules/**/*.go"
+            - "!**/internal/modules/issues/**/*.go"
+            - "!**/internal/modules/query/**/*.go"
+          deny:
+            - pkg: "defector/internal/gen/sqlc/issues"
+              desc: "internal/gen/sqlc/issues is owned by issues (and query for read-side joins)"

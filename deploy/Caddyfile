@@ -1,0 +1,32 @@
+# Public Webhook Ingress (Router forwards WAN :443 -> Host :8443 ONLY)
+https://{$WEBHOOK_HOST}:8443 {
+    @bb_webhook {
+        method POST
+        path_regexp ^/webhooks/bitbucket/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+    }
+
+    request_body {
+        max_size 2MB
+    }
+
+    handle @bb_webhook {
+        reverse_proxy defector:8081
+    }
+
+    handle {
+        respond 404
+    }
+}
+
+# Internal LAN / VPN UI, REST API & SSE (Published on LAN_BIND_IP:443 only; never port-forwarded)
+https://{$INTERNAL_HOST}:443 {
+    tls internal
+
+    request_body {
+        max_size 25MB
+    }
+
+    reverse_proxy defector:8080 {
+        flush_interval -1
+    }
+}
